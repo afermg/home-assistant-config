@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+result
+result-*
+.storage/
+secrets.yaml
+*.db
+*.db-*
