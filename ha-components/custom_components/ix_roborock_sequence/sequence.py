@@ -40,7 +40,7 @@ class Runner:
         self.stage = phase
         self.report(phase, message)
 
-    def check(self):
+    def check(self, *, expected_mode=True):
         if self.abort_reason:
             raise SequenceError(self.abort_reason)
         s = self.read()
@@ -48,7 +48,7 @@ class Runner:
             raise SequenceError("Robot unavailable, paused or reporting an error; follow-up cancelled")
         if self.map_id is not None and s["map"] != self.map_id:
             raise SequenceError("Map changed; follow-up cancelled")
-        if self.expected_mode and s["mode"] != self.expected_mode:
+        if expected_mode and self.expected_mode and s["mode"] != self.expected_mode:
             raise SequenceError("Cleaning mode changed externally; follow-up cancelled")
         return s
 
@@ -78,7 +78,10 @@ class Runner:
         seen_running = False
         self.status(mode + "ing" if mode == "vacuum" else "mopping", "Whole-home " + mode + " pass")
         while self.monotonic() < deadline:
-            s = self.check()
+            # Some robots reset the mode selector while docking.  Validate the
+            # terminal completion record before treating that harmless reset as
+            # an external mid-run mode change.
+            s = self.check(expected_mode=False)
             if s["in_cleaning"] not in (0, 1):
                 raise SequenceError("Not a whole-home job; follow-up cancelled")
             if s["in_cleaning"] == 1:
@@ -87,7 +90,10 @@ class Runner:
             terminal = s["in_cleaning"] == 0 and s["state"] in DOCKED
             if seen_running and terminal and completed(record, previous, requested, self.map_id, latest_start):
                 self.last_record = record
+                self.expected_mode = None
                 return
+            if self.expected_mode and s["mode"] != self.expected_mode:
+                raise SequenceError("Cleaning mode changed externally; follow-up cancelled")
             if seen_running and terminal and record and record.get("begin") != previous:
                 raise SequenceError("Run ended without confirmed successful whole-home completion")
             if not seen_running and self.monotonic() >= starting_deadline:

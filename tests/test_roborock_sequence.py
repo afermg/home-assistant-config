@@ -61,6 +61,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                 # Neither a dock transition nor a previous successful record is completion.
                 self.assertEqual(starts[0],1);return
             s.update(state='charging',in_cleaning=0,battery=80)
+            if fault == 'terminal_mode_reset':s['mode']='custom'
             if fault=='stale':
                 clock[0]+=15000;return
             s['record']=record(1001+starts[0]*10)
@@ -81,6 +82,12 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_recharge_does_not_advance_to_mop(self):
         calls,_,error=await self.exercise('recharge');self.assertIsNone(error)
         self.assertEqual([x for x in calls if x[0]=='mode'],[('mode','vacuum'),('mode','mop')])
+
+    async def test_mode_reset_while_docking_does_not_block_next_pass(self):
+        calls, _, error = await self.exercise('terminal_mode_reset')
+        self.assertIsNone(error)
+        self.assertEqual([call for call in calls if call[0] == 'mode'],
+                         [('mode', 'vacuum'), ('mode', 'mop')])
     async def test_abort_cases_never_start_mop(self):
         for fault in ['pause','unavailable','map','mode','timeout','cancel','stale','incomplete','partial','manual_cancel','water','ack','command']:
             with self.subTest(fault=fault):

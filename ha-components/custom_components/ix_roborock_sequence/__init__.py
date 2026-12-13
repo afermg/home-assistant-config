@@ -115,7 +115,13 @@ class Manager:
         if new and new.entity_id == VACUUM and new.state in ("paused", "error", "unavailable"):
             self.runner.abort_reason = "Robot paused, errored or disconnected; follow-up cancelled"
         if new and new.entity_id == MODE and self.runner.expected_mode and new.state != self.runner.expected_mode:
-            self.runner.abort_reason = "Cleaning mode changed externally; follow-up cancelled"
+            # Roborock may reset this selector as a completed run docks.  The
+            # runner validates that terminal transition against the new clean
+            # record; only an active-run change is an interruption here.
+            with suppress(SequenceError):
+                snapshot = self.snapshot()
+                if snapshot["in_cleaning"] != 0:
+                    self.runner.abort_reason = "Cleaning mode changed externally; follow-up cancelled"
 
     @callback
     def manual_command(self, event):
